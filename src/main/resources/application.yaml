@@ -1,6 +1,26 @@
 spring:
   application:
     name: logger-service
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+  kafka:
+    bootstrap-servers: ${LAAWE_BOOTSTRAP_KFK_SERVER}
+    consumer:
+      group-id: ${LAAWE_LOGGER_CONSUMER_GROUP}
+  messages:
+    basename: messages-common
+    encoding: UTF-8
+request-topic:
+  create-log-topic: system-audit-logs
+server:
+  port: 8086
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}
