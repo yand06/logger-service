@@ -1,7 +1,6 @@
 package com.laawe.purchasing.logger.entity;
 import jakarta.persistence.*;
 import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -54,7 +53,6 @@ public class AuditLog {
     @Column(name = AUDIT_LOG_USER_AGENT, columnDefinition = TEXT)
     private String userAgent;
 
-    @CreationTimestamp
     @Column(name = AUDIT_LOG_CREATED_AT, updatable = false)
     private LocalDateTime createdAt;
 

@@ -8,8 +8,13 @@ spring:
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    baseline-version: 0
+    table: logger_schema_history
   kafka:
     bootstrap-servers: ${LAAWE_BOOTSTRAP_KFK_SERVER}
     consumer:
@@ -17,10 +22,25 @@ spring:
   messages:
     basename: messages-common
     encoding: UTF-8
+
 request-topic:
   create-log-topic: system-audit-logs
+
 server:
   port: 8086
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  tracing:
+    sampling:
+      probability: ${TRACING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_ENDPOINT:http://localhost:9411/api/v2/spans}
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLED:true}

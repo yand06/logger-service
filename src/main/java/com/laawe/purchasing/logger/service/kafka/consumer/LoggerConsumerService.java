@@ -10,9 +10,11 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @Slf4j
@@ -30,12 +32,16 @@ public class LoggerConsumerService {
         log.info("RECEIVING AN EVENT LOG FROM SERVICE --- [{}] FOR ACTION --- [{}]",
                 logRequest.getAuditLogServiceName(), logRequest.getAuditLogAction());
 
+        if (logRequest.getAuditLogIdf() != null && auditLogRepository.existsByIdf(logRequest.getAuditLogIdf())) {
+            log.debug("SKIPPING DUPLICATE EVENT LOG ID --- {}", logRequest.getAuditLogIdf());
+            return;
+        }
+
         try {
             AuditLog auditLog = mapToEntity(logRequest);
             auditLogRepository.save(auditLog);
 
-            log.debug("LOG SUCCESSFULLY PROCESSED AND SAVED --- {}", logRequest.getAuditLogIdf());
-
+            log.debug("LOG SUCCESSFULLY PROCESSED AND SAVED --- {}", auditLog.getIdf());
         } catch (Exception e) {
             log.error("FAILED TO PROCESS EVENT LOG ID --- {}. ERROR --- {}",
                     logRequest.getAuditLogIdf(), e.getMessage());
@@ -43,20 +49,23 @@ public class LoggerConsumerService {
         }
     }
 
-    /**
-     * Private helper method khusus untuk menangani logika transformasi data.
-     * Memisahkan tanggung jawab mapping dari logika konsumsi event.
-     */
     private AuditLog mapToEntity(LogRequest request) {
+        UUID idf = request.getAuditLogIdf() != null ? request.getAuditLogIdf() : UUID.randomUUID();
+        LocalDateTime createdAt = request.getAuditLogChangedAt() != null
+                ? request.getAuditLogChangedAt()
+                : LocalDateTime.now();
+
         AuditLog auditLog = AuditLog.builder()
-                .idf(request.getAuditLogIdf())
+                .idf(idf)
                 .serviceName(request.getAuditLogServiceName())
                 .action(request.getAuditLogAction())
                 .entityName(request.getAuditLogTableName())
                 .entityId(request.getAuditLogRecordIdf() != null ? request.getAuditLogRecordIdf().toString() : null)
+                .description(request.getAuditLogDescription())
                 .username(request.getAuditLogUsername())
                 .ipAddress(request.getAuditLogIpAddress())
                 .userAgent(request.getAuditLogUserAgent())
+                .createdAt(createdAt)
                 .build();
 
         Map<String, Object> oldData = request.getAuditLogOldData();
@@ -71,16 +80,12 @@ public class LoggerConsumerService {
                 Object oldValue = oldData != null ? oldData.get(fieldName) : null;
                 Object newValue = newData != null ? newData.get(fieldName) : null;
                 AuditLogDetail detail = mapToDetailEntity(auditLog, fieldName, oldValue, newValue);
-
                 auditLog.getDetails().add(detail);
             }
         }
         return auditLog;
     }
 
-    /**
-     * Helper method untuk memetakan perubahan field tunggal menjadi entitas AuditLogDetail.
-     */
     private AuditLogDetail mapToDetailEntity(AuditLog parentLog, String fieldName, Object oldValue, Object newValue) {
         return AuditLogDetail.builder()
                 .auditLog(parentLog)

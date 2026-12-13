@@ -16,6 +16,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout Code
@@ -39,6 +40,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       postgres:
@@ -87,6 +89,7 @@ jobs:
       SPRING_DATASOURCE_PASSWORD: ci-test-password
       LAAWE_BOOTSTRAP_KFK_SERVER: localhost:9092
       LAAWE_LOGGER_CONSUMER_GROUP: logger-ci
+      TRACING_PROBABILITY: 0.0
 
     steps:
       - name: Checkout Code
