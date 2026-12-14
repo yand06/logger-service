@@ -22,6 +22,9 @@ spring:
   messages:
     basename: messages-common
     encoding: UTF-8
+  security:
+    filter:
+      dispatcher-types: request,error,async
 
 request-topic:
   create-log-topic: system-audit-logs
@@ -29,11 +32,14 @@ request-topic:
 server:
   port: 8086
 
+gateway:
+  shared-secret: ${GATEWAY_SHARED_SECRET}
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,prometheus
   tracing:
     sampling:
       probability: ${TRACING_PROBABILITY:1.0}
