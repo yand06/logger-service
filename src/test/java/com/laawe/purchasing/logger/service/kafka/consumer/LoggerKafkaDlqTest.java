@@ -7,6 +7,7 @@ import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.Producer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.apache.kafka.common.serialization.StringSerializer;
@@ -14,12 +15,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
+import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.kafka.test.EmbeddedKafkaBroker;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -49,15 +52,14 @@ class LoggerKafkaDlqTest {
     private EmbeddedKafkaBroker embeddedKafkaBroker;
 
     @Test
-    void malformedJsonLandsInDeadLetterTopic() {
+    void malformedJsonLandsInDeadLetterTopic() throws Exception {
         Map<String, Object> producerProps = new HashMap<>();
         producerProps.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, embeddedKafkaBroker.getBrokersAsString());
         producerProps.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         producerProps.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
 
         try (Producer<String, String> producer = new KafkaProducer<>(producerProps)) {
-            producer.send(new ProducerRecord<>(CONSUME_TOPIC, "poisoned", "NOT-A-JSON-PAYLOAD{{{"));
-            producer.flush();
+            producer.send(new ProducerRecord<>(CONSUME_TOPIC, "poisoned", "NOT-A-JSON-PAYLOAD{{{")).get();
         }
 
         Map<String, Object> consumerProps = new HashMap<>();
@@ -74,9 +76,15 @@ class LoggerKafkaDlqTest {
             ConsumerRecord<String, byte[]> record =
                     KafkaTestUtils.getSingleRecord(consumer, DEAD_LETTER_TOPIC, Duration.ofSeconds(30));
 
-            assertNotNull(record);
             assertEquals("poisoned", record.key());
             assertTrue(record.value() != null && record.value().length > 0);
+
+            Header originalTopicHeader = record.headers().lastHeader(KafkaHeaders.DLT_ORIGINAL_TOPIC);
+            assertNotNull(originalTopicHeader, "DLT original topic header missing");
+            assertEquals(CONSUME_TOPIC,
+                    new String(originalTopicHeader.value(), StandardCharsets.UTF_8));
+            assertNotNull(record.headers().lastHeader(KafkaHeaders.DLT_EXCEPTION_MESSAGE),
+                    "DLT exception message header missing");
         }
     }
 }
