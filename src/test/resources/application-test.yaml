@@ -7,7 +7,6 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
-    show-sql: false
   flyway:
     enabled: false
   kafka:

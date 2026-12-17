@@ -84,9 +84,6 @@ jobs:
       DATABASE_URL: jdbc:postgresql://localhost:5432/purchasing_db
       DATABASE_USERNAME: purchasing_admin
       DATABASE_PASSWORD: ci-test-password
-      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/purchasing_db
-      SPRING_DATASOURCE_USERNAME: purchasing_admin
-      SPRING_DATASOURCE_PASSWORD: ci-test-password
       LAAWE_BOOTSTRAP_KFK_SERVER: localhost:9092
       LAAWE_LOGGER_CONSUMER_GROUP: logger-ci
       TRACING_PROBABILITY: 0.0

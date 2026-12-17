@@ -25,7 +25,8 @@ public class LoggerConsumerService {
 
     @KafkaListener(
             topics = "${request-topic.create-log-topic}",
-            groupId = "${spring.kafka.consumer.group-id}"
+            groupId = "${spring.kafka.consumer.group-id}",
+            autoStartup = "${spring.kafka.listener.auto-startup:true}"
     )
     @Transactional
     public void consumeLog(LogRequest logRequest) {
