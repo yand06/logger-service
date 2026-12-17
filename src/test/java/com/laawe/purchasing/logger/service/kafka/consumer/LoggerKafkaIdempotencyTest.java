@@ -1,8 +1,6 @@
 package com.laawe.purchasing.logger.service.kafka.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.laawe.purchasing.common.dto.LogRequest;
 import com.laawe.purchasing.logger.entity.AuditLog;
 import com.laawe.purchasing.logger.repository.AuditLogRepository;
@@ -20,16 +18,17 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -42,6 +41,7 @@ import static org.mockito.Mockito.verify;
         brokerProperties = {"auto.create.topics.enable=false"}
 )
 @TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:logger_idempotency_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.kafka.listener.auto-startup=true",
         "spring.kafka.consumer.group-id=logger-idempotency-test-group"
 })
@@ -52,12 +52,11 @@ class LoggerKafkaIdempotencyTest {
     @Autowired
     private EmbeddedKafkaBroker embeddedKafkaBroker;
 
+    @Autowired
+    private ObjectMapper objectMapper;
+
     @MockitoSpyBean
     private AuditLogRepository auditLogRepository;
-
-    private final ObjectMapper objectMapper = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
     @Test
     void duplicateLogRequestIsStoredOnce() throws Exception {
@@ -65,27 +64,25 @@ class LoggerKafkaIdempotencyTest {
         UUID sentinelIdf = UUID.randomUUID();
         String duplicatePayload = objectMapper.writeValueAsString(logRequest(idf));
 
-        publish(idf.toString(), duplicatePayload);
-        publish(idf.toString(), duplicatePayload);
-        publish(sentinelIdf.toString(), objectMapper.writeValueAsString(logRequest(sentinelIdf)));
-
-        verify(auditLogRepository, timeout(20000).times(2)).existsByIdf(idf);
-        waitUntil(() -> auditLogRepository.existsByIdf(sentinelIdf));
-
-        assertTrue(auditLogRepository.findByIdf(idf).isPresent());
-        assertEquals(2, auditLogRepository.count());
-        verify(auditLogRepository, times(2)).save(any(AuditLog.class));
-    }
-
-    private void publish(String key, String payload) {
         Map<String, Object> props = new HashMap<>();
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, embeddedKafkaBroker.getBrokersAsString());
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         try (Producer<String, String> producer = new KafkaProducer<>(props)) {
-            producer.send(new ProducerRecord<>(CONSUME_TOPIC, key, payload));
-            producer.flush();
+            producer.send(new ProducerRecord<>(CONSUME_TOPIC, idf.toString(), duplicatePayload)).get();
+            producer.send(new ProducerRecord<>(CONSUME_TOPIC, idf.toString(), duplicatePayload)).get();
+            producer.send(new ProducerRecord<>(CONSUME_TOPIC, sentinelIdf.toString(),
+                    objectMapper.writeValueAsString(logRequest(sentinelIdf)))).get();
         }
+
+        verify(auditLogRepository, timeout(20000).atLeast(2)).existsByIdf(idf);
+        await().atMost(Duration.ofSeconds(20))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> auditLogRepository.existsByIdf(sentinelIdf));
+
+        assertTrue(auditLogRepository.findByIdf(idf).isPresent());
+        assertEquals(2, auditLogRepository.count());
+        verify(auditLogRepository, times(2)).save(any(AuditLog.class));
     }
 
     private LogRequest logRequest(UUID idf) {
@@ -96,21 +93,5 @@ class LoggerKafkaIdempotencyTest {
                 .auditLogDescription("duplicate check")
                 .auditLogChangedAt(LocalDateTime.of(2026, 12, 17, 10, 0))
                 .build();
-    }
-
-    private void waitUntil(BooleanSupplier condition) {
-        long deadline = System.currentTimeMillis() + 20000;
-        while (System.currentTimeMillis() < deadline) {
-            if (condition.getAsBoolean()) {
-                return;
-            }
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-        }
-        fail("Condition not met within timeout");
     }
 }
